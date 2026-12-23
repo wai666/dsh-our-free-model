@@ -23,7 +23,7 @@ function crc32(bytes, crc = 0xffffffff) {
   return crc >>> 0
 }
 function safeMember(raw) {
-  if (!raw || raw.length > 240 || raw.includes('\\\\') || raw.startsWith('/')
+  if (!raw || raw.length > 240 || raw.includes('\\') || raw.startsWith('/')
     || /^[A-Za-z]:/.test(raw) || /[\\u0000-\\u001f\\u007f\\ufffd<>:"|?*]/.test(raw)) fail('LH_STORAGE_UNSAFE')
   const directory = raw.endsWith('/')
   const value = directory ? raw.slice(0, -1) : raw
@@ -83,6 +83,18 @@ function registerPath(map, name, directory) {
     if (!prior) map.set(parent, { directory: true, explicit: false })
   }
 }
+function validateExtraFields(extra) {
+  const seen = new Set()
+  let offset = 0
+  while (offset < extra.length) {
+    if (offset + 4 > extra.length) fail('LH_STORAGE_UNSAFE')
+    const id = extra.readUInt16LE(offset), length = extra.readUInt16LE(offset + 2)
+    offset += 4
+    if (offset + length > extra.length || seen.has(id) || id === 0x0001 || id === 0x7075) fail('LH_STORAGE_UNSAFE')
+    seen.add(id)
+    offset += length
+  }
+}
 async function parse(handle, info, fileSize, limits) {
   const bytes = await readAt(handle, info.size, info.offset)
   const entries = [], paths = new Map(), ranges = []
@@ -100,6 +112,8 @@ async function parse(handle, info, fileSize, limits) {
     if ((flags & ~0x0800) !== 0 || (flags & 1) !== 0 || (method !== 0 && method !== 8)) fail('LH_NOT_SUPPORTED', 400)
     if (method === 0 && compressed !== size) fail('LH_STORAGE_UNSAFE')
     const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength)
+    const centralExtra = bytes.subarray(cursor + 46 + nameLength, cursor + 46 + nameLength + extraLength)
+    validateExtraFields(centralExtra)
     if (!(flags & 0x0800) && nameBytes.some(byte => byte > 0x7f)) fail('LH_NOT_SUPPORTED', 400)
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes)
     const { name, directory } = safeMember(raw)
@@ -114,10 +128,11 @@ async function parse(handle, info, fileSize, limits) {
     if (local.readUInt32LE(0) !== LOCAL || local.readUInt16LE(6) !== flags || local.readUInt16LE(8) !== method) fail('LH_STORAGE_UNSAFE')
     const localCrc = local.readUInt32LE(14), localCompressed = local.readUInt32LE(18), localSize = local.readUInt32LE(22)
     const localNameLength = local.readUInt16LE(26), localExtraLength = local.readUInt16LE(28)
-    if (localNameLength !== nameLength || (!(flags & 8) && (localCrc !== crc || localCompressed !== compressed || localSize !== size))
-      || ((flags & 8) && !((localCrc === 0 || localCrc === crc) && (localCompressed === 0 || localCompressed === compressed) && (localSize === 0 || localSize === size)))) fail('LH_STORAGE_UNSAFE')
+    if (localNameLength !== nameLength || localCrc !== crc || localCompressed !== compressed || localSize !== size) fail('LH_STORAGE_UNSAFE')
     const localName = await readAt(handle, localNameLength, localOffset + 30)
     if (!localName.equals(nameBytes)) fail('LH_STORAGE_UNSAFE')
+    const localExtra = await readAt(handle, localExtraLength, localOffset + 30 + localNameLength)
+    validateExtraFields(localExtra)
     const dataStart = localOffset + 30 + localNameLength + localExtraLength
     const dataEnd = dataStart + compressed
     if (dataEnd > info.offset || dataEnd > fileSize) fail('LH_STORAGE_UNSAFE')
@@ -140,6 +155,8 @@ export async function extractZipToStage({ archivePath, stage, maxFiles, maxBytes
   const handle = await fs.open(archivePath, 'r')
   let totalBytes = 0
   try {
+    const opened = await handle.stat()
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size !== before.size || opened.nlink !== 1) fail('LH_STORAGE_UNSAFE')
     const info = await directoryInfo(handle, before.size)
     const entries = await parse(handle, info, before.size, limits)
     for (const entry of entries) {
