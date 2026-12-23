@@ -176,6 +176,6 @@ export async function extractZipToStage({ archivePath, stage, maxFiles, maxBytes
     }
     const after = await fs.lstat(archivePath)
     if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) fail('LH_STORAGE_UNSAFE')
-    return { entries: entries.length, bytes: totalBytes }
+    return { entries: entries.map(({ name, directory, size }) => ({ name, directory, size })), bytes: totalBytes }
   } finally { await handle.close() }
 }
