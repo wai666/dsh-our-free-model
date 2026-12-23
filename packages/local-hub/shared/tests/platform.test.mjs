@@ -19,7 +19,7 @@ import { createArchive } from '../archive.mjs'
 import { createSystemArchiveReader, readerInsideDirectory } from '../system-archive.mjs'
 import { createEacAudioPort } from '../providers.mjs'
 import { createCatalogNetwork } from '../catalog-network.mjs'
-import { crc32 } from 'node:zlib'
+import { crc32, deflateRawSync } from 'node:zlib'
 import { ChildProcess, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
@@ -363,12 +363,13 @@ function tarFile(name, bytes, type = '0') {
 }
 function zipFile(name, bytes, mode = 0x81a4, extras = {}) {
   const names = Buffer.from(name), localExtra = extras.local ?? Buffer.alloc(0), centralExtra = extras.central ?? Buffer.alloc(0)
+  const method = extras.method ?? 0, payload = method === 8 ? deflateRawSync(bytes) : bytes
   const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22)
-  local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc32(bytes), 14); local.writeUInt32LE(bytes.length, 18); local.writeUInt32LE(bytes.length, 22); local.writeUInt16LE(names.length, 26); local.writeUInt16LE(localExtra.length, 28)
-  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(crc32(bytes), 16); central.writeUInt32LE(bytes.length, 20); central.writeUInt32LE(bytes.length, 24); central.writeUInt16LE(names.length, 28); central.writeUInt16LE(centralExtra.length, 30); central.writeUInt32LE((mode << 16) >>> 0, 38)
-  const centralOffset = 30 + names.length + localExtra.length + bytes.length
+  local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(method, 8); local.writeUInt32LE(crc32(bytes), 14); local.writeUInt32LE(payload.length, 18); local.writeUInt32LE(bytes.length, 22); local.writeUInt16LE(names.length, 26); local.writeUInt16LE(localExtra.length, 28)
+  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(method, 10); central.writeUInt32LE(crc32(bytes), 16); central.writeUInt32LE(payload.length, 20); central.writeUInt32LE(bytes.length, 24); central.writeUInt16LE(names.length, 28); central.writeUInt16LE(centralExtra.length, 30); central.writeUInt32LE((mode << 16) >>> 0, 38)
+  const centralOffset = 30 + names.length + localExtra.length + payload.length
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + names.length + centralExtra.length, 12); end.writeUInt32LE(centralOffset, 16)
-  return Buffer.concat([local, names, localExtra, bytes, central, names, centralExtra, end])
+  return Buffer.concat([local, names, localExtra, payload, central, names, centralExtra, end])
 }
 function corruptZipPayload(name, bytes) {
   const archive = zipFile(name, bytes)
@@ -380,7 +381,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-archive-'))
   const archive = createArchive({ dataDir: root })
   try {
-    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny'))]
+    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny')), zipFile('deflated/test.txt', Buffer.from('tiny'), 0x81a4, { method: 8 })]
     for (const [index, bytes] of good.entries()) {
       const source = path.join(root, `good-${index}`), target = path.join(root, `target-${index}`)
       await fs.writeFile(source, bytes)
