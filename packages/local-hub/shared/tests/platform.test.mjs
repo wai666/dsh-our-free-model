@@ -371,6 +371,11 @@ function zipFile(name, bytes, mode = 0x81a4, extras = {}) {
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + names.length + centralExtra.length, 12); end.writeUInt32LE(centralOffset, 16)
   return Buffer.concat([local, names, localExtra, payload, central, names, centralExtra, end])
 }
+function corruptZipLocalHeader(name, bytes) {
+  const archive = zipFile(name, bytes)
+  archive.writeUInt32LE(0, 14)
+  return archive
+}
 function corruptZipPayload(name, bytes) {
   const archive = zipFile(name, bytes)
   if (bytes.length) archive[30 + Buffer.byteLength(name)] ^= 0x01
@@ -408,6 +413,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: zipFile('dir-as-file', Buffer.from('bad'), 0x41ed), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
       { bytes: corruptZipPayload('crc.txt', Buffer.from('CRC fixture')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: corruptZipLocalHeader('header-mismatch.txt', Buffer.from('header fixture')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), code: 'LH_UNSUPPORTED_7Z' },
     ]
     for (const [index, { bytes, code }] of bad.entries()) {
