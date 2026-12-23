@@ -368,6 +368,11 @@ function zipFile(name, bytes, mode = 0x81a4) {
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + names.length, 12); end.writeUInt32LE(30 + names.length + bytes.length, 16)
   return Buffer.concat([local, names, bytes, central, names, end])
 }
+function corruptZipPayload(name, bytes) {
+  const archive = zipFile(name, bytes)
+  if (bytes.length) archive[30 + Buffer.byteLength(name)] ^= 0x01
+  return archive
+}
 
 test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects unsafe members or existing destinations', { timeout: 180000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-archive-'))
@@ -388,6 +393,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: zipFile('file:ads', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('link', Buffer.from('bad'), 0xa1ff), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: corruptZipPayload('crc.txt', Buffer.from('CRC fixture')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), code: 'LH_UNSUPPORTED_7Z' },
     ]
     for (const [index, { bytes, code }] of bad.entries()) {
