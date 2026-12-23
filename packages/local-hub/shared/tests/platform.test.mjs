@@ -381,7 +381,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-archive-'))
   const archive = createArchive({ dataDir: root })
   try {
-    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny')), zipFile('deflated/test.txt', Buffer.from('tiny'), 0x81a4, { method: 8 })]
+    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny')), zipFile('deflated/test.txt', Buffer.from('tiny'), 0x81a4, { method: 8, flags: 2 })]
     for (const [index, bytes] of good.entries()) {
       const source = path.join(root, `good-${index}`), target = path.join(root, `target-${index}`)
       await fs.writeFile(source, bytes)
