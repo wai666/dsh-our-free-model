@@ -122,6 +122,7 @@ async function parse(handle, info, fileSize, limits) {
     registerPath(paths, name, directory)
     const host = madeBy >>> 8, mode = attrs >>> 16, type = mode & 0xf000
     if (host === 3 && type && type !== 0x8000 && type !== 0x4000) fail('LH_STORAGE_UNSAFE')
+    if (type === 0x4000 && !directory) fail('LH_STORAGE_UNSAFE')
     if (directory && type && type !== 0x4000) fail('LH_STORAGE_UNSAFE')
     if (directory && (size !== 0 || compressed !== 0)) fail('LH_STORAGE_UNSAFE')
     total += size
