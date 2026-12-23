@@ -5,6 +5,7 @@ import { contained, plain, removeOwned } from '../../../src/plugin-platform/help
 import { checkedPath } from './host-ports.mjs'
 import { fail } from '../contracts.mjs'
 import { createSystemArchiveReader } from './system-archive.mjs'
+import { extractZipToStage } from './zip-archive.mjs'
 
 function memberName(raw) {
   const value = raw.replace(/\/$/, '')
@@ -35,6 +36,65 @@ export function createArchive({ dataDir, signal: hubSignal } = {}) {
       const compression = lower.endsWith('.tar.bz2') || lower.endsWith('.tbz2') || lower.endsWith('.bz2') ? ['-j']
         : lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.gz') ? ['-z']
           : lower.endsWith('.tar.xz') || lower.endsWith('.txz') || lower.endsWith('.xz') ? ['-J'] : []
+      const isZip = header.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+        || header.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+        || header.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x07, 0x08]))
+      if (isZip) {
+        const stage = contained(dataDir, path.join(path.dirname(destDir), `.quarantine-${randomUUID()}`))
+        await fs.mkdir(stage, { mode: 0o700 })
+        try {
+          const manifest = await extractZipToStage({ archivePath, stage, maxFiles, maxBytes, maxRatio, signal })
+          checkAbort()
+          const expected = new Map()
+          let declaredBytes = 0
+          for (const item of manifest.entries) {
+            const name = memberName(item.name), folded = name.toLowerCase()
+            if (expected.has(folded)) fail('LH_STORAGE_UNSAFE')
+            const size = item.directory ? 0 : item.size
+            if (!Number.isSafeInteger(size) || size < 0 || (declaredBytes += size) > maxBytes) fail('LH_STORAGE_UNSAFE')
+            const parts = name.split('/')
+            for (let length = 1; length < parts.length; length++) {
+              const parent = parts.slice(0, length).join('/').toLowerCase()
+              if (expected.has(parent) && !expected.get(parent).directory) fail('LH_STORAGE_UNSAFE')
+              if (!expected.has(parent)) expected.set(parent, { directory: true, size: 0 })
+            }
+            const prior = expected.get(folded)
+            if (prior && (prior.directory !== item.directory || !item.directory)) fail('LH_STORAGE_UNSAFE')
+            expected.set(folded, { directory: item.directory, size })
+            if (expected.size > maxFiles) fail('LH_STORAGE_UNSAFE')
+          }
+          const observed = new Set(), files = []
+          let bytes = 0
+          async function scanZip(directory, prefix = '') {
+            for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+              checkAbort()
+              const relative = memberName(prefix + entry.name), folded = relative.toLowerCase()
+              const target = contained(stage, path.join(directory, entry.name)), wanted = expected.get(folded)
+              if (!wanted || observed.has(folded) || observed.size >= maxFiles) fail('LH_STORAGE_UNSAFE')
+              const stat = await plain(target, { directory: wanted.directory })
+              if (wanted.directory) await scanZip(target, relative + '/')
+              else {
+                bytes += stat.size
+                if (stat.size !== wanted.size || bytes > declaredBytes || bytes > maxBytes || bytes > original.size * maxRatio) fail('LH_STORAGE_UNSAFE')
+                files.push({ name: relative, path: path.join(destDir, ...relative.split('/')), size: stat.size })
+              }
+              observed.add(folded)
+            }
+          }
+          await scanZip(stage)
+          if (observed.size !== expected.size || bytes !== declaredBytes) fail('LH_STORAGE_UNSAFE')
+          const after = await plain(archivePath)
+          if (after.size !== original.size || after.mtimeMs !== original.mtimeMs || after.ino !== original.ino) fail('LH_STORAGE_UNSAFE')
+          checkAbort()
+          await fs.rename(stage, destDir)
+          return { files }
+        } catch (error) {
+          await removeOwned(dataDir, stage).catch(() => {})
+          checkAbort()
+          if (error?.code?.startsWith('LH_')) throw error
+          fail('LH_STORAGE_UNSAFE')
+        }
+      }
       let run
       // A missing reader is a host condition, not a format verdict; a reader that
       // resolved outside the OS directory is a security signal and must survive.
