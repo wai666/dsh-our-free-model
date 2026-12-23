@@ -39,7 +39,7 @@ The current ZIP implementation remains inside this transaction. It performs its 
 ## Required tests
 
 - Valid: Stored, Deflate, nested paths, implicit/explicit directories, empty files, UTF-8 names permitted by policy.
-- Additional regression: malformed and ZIP64 extra fields, single-backslash member names, CRC corruption.
+- Additional regression: malformed and ZIP64 extra fields, single-backslash member names, CRC corruption, local/central header mismatch, and Unix directory-mode/path mismatch.
 - Invalid: truncated EOCD/central/local records, invalid offsets, inconsistent headers, CRC/size mismatch, encrypted entries, unsupported methods, traversal/absolute/drive/backslash paths, NUL/control bytes, duplicate and case-fold collisions, symlink/special-file attributes, file-directory conflicts, ZIP bombs, cancellation, pre-existing destination, archive mutation during extraction.
 - Regression: existing tar, tar.gz, tar.bz2, tar.xz fixtures remain unchanged.
 
