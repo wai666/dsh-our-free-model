@@ -438,6 +438,18 @@ test('EAC port delegates configured adapter without exposing credentials or clai
   await assert.rejects(port.synthesize({ text: 'aborted', signal: controller.signal }), { name: 'AbortError' })
 })
 
+test('bounded ZIP reader accepts empty Stored members', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-empty-zip-'))
+  try {
+    const source = path.join(root, 'empty.zip'), target = path.join(root, 'out')
+    await fs.writeFile(source, zipFile('empty.txt', Buffer.alloc(0)))
+    const result = await createArchive({ dataDir: root }).extract(source, target, { maxFiles: 2, maxBytes: 1024, maxRatio: 100 })
+    assert.equal(result.files.length, 1)
+    assert.equal(result.files[0].size, 0)
+    assert.equal((await fs.readFile(result.files[0].path)).length, 0)
+  } finally { await fs.rm(root, { recursive: true, force: true }) }
+})
+
 test('owned system archive reader extracts bz2 and Windows 7z through one quarantine pass', { timeout: 120000 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-system-archive-'))
   const windows = process.platform === 'win32'
