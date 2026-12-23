@@ -363,10 +363,10 @@ function tarFile(name, bytes, type = '0') {
 }
 function zipFile(name, bytes, mode = 0x81a4, extras = {}) {
   const names = Buffer.from(name), localExtra = extras.local ?? Buffer.alloc(0), centralExtra = extras.central ?? Buffer.alloc(0)
-  const method = extras.method ?? 0, payload = method === 8 ? deflateRawSync(bytes) : bytes
+  const method = extras.method ?? 0, flags = extras.flags ?? 0, payload = method === 8 ? deflateRawSync(bytes) : bytes
   const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22)
-  local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(method, 8); local.writeUInt32LE(crc32(bytes), 14); local.writeUInt32LE(payload.length, 18); local.writeUInt32LE(bytes.length, 22); local.writeUInt16LE(names.length, 26); local.writeUInt16LE(localExtra.length, 28)
-  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(method, 10); central.writeUInt32LE(crc32(bytes), 16); central.writeUInt32LE(payload.length, 20); central.writeUInt32LE(bytes.length, 24); central.writeUInt16LE(names.length, 28); central.writeUInt16LE(centralExtra.length, 30); central.writeUInt32LE((mode << 16) >>> 0, 38)
+  local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(flags, 6); local.writeUInt16LE(method, 8); local.writeUInt32LE(crc32(bytes), 14); local.writeUInt32LE(payload.length, 18); local.writeUInt32LE(bytes.length, 22); local.writeUInt16LE(names.length, 26); local.writeUInt16LE(localExtra.length, 28)
+  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(flags, 8); central.writeUInt16LE(method, 10); central.writeUInt32LE(crc32(bytes), 16); central.writeUInt32LE(payload.length, 20); central.writeUInt32LE(bytes.length, 24); central.writeUInt16LE(names.length, 28); central.writeUInt16LE(centralExtra.length, 30); central.writeUInt32LE((mode << 16) >>> 0, 38)
   const centralOffset = 30 + names.length + localExtra.length + payload.length
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + names.length + centralExtra.length, 12); end.writeUInt32LE(centralOffset, 16)
   return Buffer.concat([local, names, localExtra, payload, central, names, centralExtra, end])
@@ -394,6 +394,11 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: tarFile('../escape', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: tarFile('link', Buffer.alloc(0), '2'), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('file:ads', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('../escape', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('/absolute', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('encrypted', Buffer.from('bad'), 0x81a4, { flags: 1 }), code: 'LH_NOT_SUPPORTED' },
+      { bytes: zipFile('descriptor', Buffer.from('bad'), 0x81a4, { flags: 8 }), code: 'LH_NOT_SUPPORTED' },
+      { bytes: zipFile('unsupported-method', Buffer.from('bad'), 0x81a4, { method: 99 }), code: 'LH_NOT_SUPPORTED' },
       { bytes: zipFile(Array.from({ length: 33 }, () => 'a').join('/') + '/deep.txt', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('zip64-extra', Buffer.from('bad'), 0x81a4, { local: Buffer.from([1, 0, 0, 0]), central: Buffer.from([1, 0, 0, 0]) }), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('malformed-extra', Buffer.from('bad'), 0x81a4, { central: Buffer.from([0x55, 0x54, 0x05]) }), code: 'LH_STORAGE_UNSAFE' },
