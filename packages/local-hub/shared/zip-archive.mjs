@@ -27,7 +27,7 @@ function safeMember(raw) {
     || /^[A-Za-z]:/.test(raw) || /[\\u0000-\\u001f\\u007f\\ufffd<>:"|?*]/.test(raw)) fail('LH_STORAGE_UNSAFE')
   const directory = raw.endsWith('/')
   const value = directory ? raw.slice(0, -1) : raw
-  if (!value || value.split('/').some(part => !part || part === '.' || part === '..'
+  if (!value || value.split('/').length > 32 || value.split('/').some(part => !part || part === '.' || part === '..'
     || part.startsWith('-') || /[. ]$/.test(part)
     || /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\\.|$)/i.test(part))) fail('LH_STORAGE_UNSAFE')
   return { name: value, directory }
@@ -96,6 +96,7 @@ function validateExtraFields(extra) {
   }
 }
 async function parse(handle, info, fileSize, limits) {
+  if (info.entries > limits.maxFiles) fail('LH_STORAGE_UNSAFE')
   const bytes = await readAt(handle, info.size, info.offset)
   const entries = [], paths = new Map(), ranges = []
   let cursor = 0, total = 0
