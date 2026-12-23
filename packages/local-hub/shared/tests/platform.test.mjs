@@ -391,6 +391,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: tarFile('../escape', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: tarFile('link', Buffer.alloc(0), '2'), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('file:ads', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('bad\\\\name', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('link', Buffer.from('bad'), 0xa1ff), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
       { bytes: corruptZipPayload('crc.txt', Buffer.from('CRC fixture')), code: 'LH_STORAGE_UNSAFE' },
