@@ -405,6 +405,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: zipFile('bad\\name', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('link', Buffer.from('bad'), 0xa1ff), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('dir-as-file', Buffer.from('bad'), 0x41ed), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('dir-as-file', Buffer.from('bad'), 0x41ed), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
       { bytes: corruptZipPayload('crc.txt', Buffer.from('CRC fixture')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), code: 'LH_UNSUPPORTED_7Z' },
