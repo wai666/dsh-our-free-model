@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createWriteStream } from 'node:fs'
 import { createInflateRaw } from 'node:zlib'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -152,13 +152,13 @@ export async function extractZipToStage({ archivePath, stage, maxFiles, maxBytes
       }
       await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 })
       const verifier = crcVerifier(entry.size, entry.crc)
-      const output = createWriteStream(target, { flags: 'wx', mode: 0o600 })
       try {
         if (entry.compressed === 0) {
           await fs.writeFile(target, Buffer.alloc(0), { flag: 'wx', mode: 0o600 })
           verifier.verify()
         } else {
-          const input = createReadStream(archivePath, { start: entry.dataStart, end: entry.dataStart + entry.compressed - 1 })
+          const output = createWriteStream(target, { flags: 'wx', mode: 0o600 })
+          const input = handle.createReadStream({ start: entry.dataStart, end: entry.dataStart + entry.compressed - 1, autoClose: false })
           const streams = entry.method === 8 ? [input, createInflateRaw(), verifier, output] : [input, verifier, output]
           await pipeline(...streams, { signal })
           verifier.verify()
