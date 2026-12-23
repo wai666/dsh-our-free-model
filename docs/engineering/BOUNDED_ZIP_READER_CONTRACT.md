@@ -27,7 +27,7 @@ The current ZIP implementation remains inside this transaction. It performs its 
 2. Parse EOCD and central-directory records with strict offset/length bounds.
 3. Reject multi-disk, encrypted, ZIP64 (until explicitly implemented), malformed, overlapping, and out-of-range records.
 4. Require local-header metadata to agree with central-directory metadata. Validate extra-field TLV framing; reject ZIP64 and Unicode-path extras rather than interpreting alternate path metadata.
-5. Currently support only Stored and Deflate; reject all other methods distinctly. Data-descriptor flag entries and ZIP64 are intentionally rejected.
+5. Currently support only Stored and Deflate; reject all other methods distinctly. Permit the standard Deflate compression-option flag bits, but reject data-descriptor and other unsupported flags. ZIP64 is intentionally rejected.
 6. Reject symlinks and special files using external attributes.
 7. Normalize names through the existing member-name policy; reject absolute paths, traversal, backslashes, control characters, duplicate/case-fold paths, file/directory conflicts, and paths deeper than 32 components.
 8. Enforce entry count before parsing the central directory, total expanded byte limits, a 32-component path-depth cap, and compression ratio before and during streaming. Each file's stream is capped at its declared expanded size.
