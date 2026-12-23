@@ -24,7 +24,7 @@ function crc32(bytes, crc = 0xffffffff) {
 }
 function safeMember(raw) {
   if (!raw || raw.length > 240 || raw.includes('\\') || raw.startsWith('/')
-    || /^[A-Za-z]:/.test(raw) || /[\\u0000-\\u001f\\u007f\\ufffd<>:"|?*]/.test(raw)) fail('LH_STORAGE_UNSAFE')
+    || /^[A-Za-z]:/.test(raw) || /[\u0000-\u001f\u007f\ufffd<>:"|?*]/.test(raw)) fail('LH_STORAGE_UNSAFE')
   const directory = raw.endsWith('/')
   const value = directory ? raw.slice(0, -1) : raw
   if (!value || value.split('/').length > 32 || value.split('/').some(part => !part || part === '.' || part === '..'
