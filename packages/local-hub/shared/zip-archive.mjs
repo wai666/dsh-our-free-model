@@ -97,7 +97,7 @@ async function parse(handle, info, fileSize, limits) {
     const attrs = bytes.readUInt32LE(cursor + 38), localOffset = bytes.readUInt32LE(cursor + 42)
     const end = cursor + 46 + nameLength + extraLength + commentLength
     if (end > bytes.length || !nameLength || disk || size === 0xffffffff || compressed === 0xffffffff || localOffset === 0xffffffff) fail('LH_NOT_SUPPORTED', 400)
-    if ((flags & ~0x0808) !== 0 || (flags & 1) !== 0 || (method !== 0 && method !== 8)) fail('LH_NOT_SUPPORTED', 400)
+    if ((flags & ~0x0800) !== 0 || (flags & 1) !== 0 || (method !== 0 && method !== 8)) fail('LH_NOT_SUPPORTED', 400)
     if (method === 0 && compressed !== size) fail('LH_STORAGE_UNSAFE')
     const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength)
     if (!(flags & 0x0800) && nameBytes.some(byte => byte > 0x7f)) fail('LH_NOT_SUPPORTED', 400)
