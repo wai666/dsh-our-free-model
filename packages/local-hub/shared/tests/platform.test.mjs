@@ -373,9 +373,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-archive-'))
   const archive = createArchive({ dataDir: root })
   try {
-    const readableZip = process.platform !== 'linux'
-    const good = [tarFile('bin/test.txt', Buffer.from('tiny'))]
-    if (readableZip) good.push(zipFile('voices/!v/test.txt', Buffer.from('tiny')))
+    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny'))]
     for (const [index, bytes] of good.entries()) {
       const source = path.join(root, `good-${index}`), target = path.join(root, `target-${index}`)
       await fs.writeFile(source, bytes)
@@ -387,11 +385,9 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
     const bad = [
       { bytes: tarFile('../escape', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: tarFile('link', Buffer.alloc(0), '2'), code: 'LH_STORAGE_UNSAFE' },
-      ...(readableZip ? [
-        { bytes: zipFile('file:ads', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
-        { bytes: zipFile('link', Buffer.from('bad'), 0xa1ff), code: 'LH_STORAGE_UNSAFE' },
-        { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
-      ] : []),
+      { bytes: zipFile('file:ads', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('link', Buffer.from('bad'), 0xa1ff), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('large', Buffer.alloc(100)), code: 'LH_STORAGE_UNSAFE' },
       { bytes: Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), code: 'LH_UNSUPPORTED_7Z' },
     ]
     for (const [index, { bytes, code }] of bad.entries()) {
