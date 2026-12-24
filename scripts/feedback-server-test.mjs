@@ -46,11 +46,33 @@ const serverSource = fs.readFileSync(new URL('../server/feedback/server.mjs', im
 const serverFile = path.join(dataDir, 'server.mjs')
 fs.writeFileSync(serverFile, serverSource)
 
-const port = 4500 + Math.floor(Math.random() * 400)
-const child = (await import('node:child_process')).spawn(process.execPath, [serverFile], {
-  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: 'test-client' },
-  stdio: 'ignore',
-})
+// Test-only startup announcement uses the actual OS-assigned port.
+const startupSource = serverSource.replace('${HOST}:${PORT}${CLIENT_ID', '${HOST}:${server.address().port}${CLIENT_ID')
+assert.notEqual(startupSource, serverSource, 'startup announcement fixture changed')
+fs.writeFileSync(serverFile, startupSource)
+async function launch(file, extra = {}) {
+  const proc = (await import('node:child_process')).spawn(process.execPath, [file], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: 'test-client', TRUST_PROXY_HOPS: '1', ...extra },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let output = ''
+      const timer = setTimeout(() => reject(new Error('feedback startup timeout')), 6000)
+      const finish = (error, value) => { clearTimeout(timer); error ? reject(error) : resolve(value) }
+      proc.once('error', error => finish(error))
+      proc.once('exit', code => finish(new Error('feedback exited before readiness: ' + code)))
+      proc.stdout.on('data', chunk => {
+        output += chunk
+        const match = output.match(/listening on 127\.0\.0\.1:(\d+)/)
+        if (match) finish(null, Number(match[1]))
+      })
+      proc.stderr.on('data', chunk => process.stderr.write(chunk))
+    })
+    return { proc, port }
+  } catch (error) { proc.kill(); throw error }
+}
+const { proc: child, port } = await launch(serverFile)
 const base = `http://127.0.0.1:${port}`
 
 async function waitReady() {
@@ -193,12 +215,8 @@ try {
 
   await check('未配置客户端时登录明确报错', async () => {
     const bare = path.join(dataDir, 'bare.mjs')
-    fs.writeFileSync(bare, serverSource)
-    const barePort = port + 500
-    const proc = (await import('node:child_process')).spawn(process.execPath, [bare], {
-      env: { ...process.env, PORT: String(barePort), HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: '' },
-      stdio: 'ignore',
-    })
+    fs.writeFileSync(bare, startupSource)
+    const { proc, port: barePort } = await launch(bare, { GITHUB_CLIENT_ID: '' })
     try {
       for (let attempt = 0; attempt < 60; attempt++) {
         try { if ((await fetch(`http://127.0.0.1:${barePort}/api/health`)).ok) break } catch { /* wait */ }
@@ -211,11 +229,7 @@ try {
   })
 
   await check('伪造 CF-Connecting-IP 与左侧 X-Forwarded-For 不能绕过 /api/auth/start 限流', async () => {
-    const spoofPort = port + 600
-    const proc = (await import('node:child_process')).spawn(process.execPath, [serverFile], {
-      env: { ...process.env, PORT: String(spoofPort), HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: 'test-client' },
-      stdio: 'ignore',
-    })
+    const { proc, port: spoofPort } = await launch(serverFile, {})
     try {
       for (let attempt = 0; attempt < 60; attempt++) {
         try { if ((await fetch(`http://127.0.0.1:${spoofPort}/api/health`)).ok) break } catch { /* wait */ }
@@ -238,11 +252,7 @@ try {
   })
 
   await check('TRUST_PROXY_HOPS=0 时回环请求携带 X-Forwarded-For 仍按对端限流', async () => {
-    const zeroPort = port + 700
-    const proc = (await import('node:child_process')).spawn(process.execPath, [serverFile], {
-      env: { ...process.env, PORT: String(zeroPort), HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: 'test-client', TRUST_PROXY_HOPS: '0' },
-      stdio: 'ignore',
-    })
+    const { proc, port: zeroPort } = await launch(serverFile, { TRUST_PROXY_HOPS: '0' })
     try {
       for (let attempt = 0; attempt < 60; attempt++) {
         try { if ((await fetch(`http://127.0.0.1:${zeroPort}/api/health`)).ok) break } catch { /* wait */ }
