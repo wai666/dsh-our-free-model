@@ -111,7 +111,11 @@ async function parse(handle, info, fileSize, limits) {
     const end = cursor + 46 + nameLength + extraLength + commentLength
     if (end > bytes.length || !nameLength || disk || size === 0xffffffff || compressed === 0xffffffff || localOffset === 0xffffffff) fail('LH_NOT_SUPPORTED', 400)
     const allowedFlags = 0x0800 | (method === 8 ? 0x0006 : 0)
-    if ((method !== 0 && method !== 8) || (flags & ~allowedFlags) !== 0) fail('LH_NOT_SUPPORTED', 400)
+    if ((method !== 0 && method !== 8) || (flags & ~allowedFlags) !== 0) {
+      // Report only numeric ZIP metadata; retain fail-closed behavior.
+      if (process.env.GITHUB_ACTIONS === 'true') console.error('ZIP unsupported metadata', { method, flags, allowedFlags })
+      fail('LH_NOT_SUPPORTED', 400)
+    }
     if (method === 0 && compressed !== size) fail('LH_STORAGE_UNSAFE')
     const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength)
     const centralExtra = bytes.subarray(cursor + 46 + nameLength, cursor + 46 + nameLength + extraLength)
