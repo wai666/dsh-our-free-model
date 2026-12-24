@@ -71,14 +71,14 @@ try {
     await assert.rejects(materialize('overflow', value), /exceeds/)
     assert.deepEqual(fs.readdirSync(path.join(scratch, 'overflow/engine-runtime')), [])
   })
-  await check('已生成省 Token 代码与源码对各协议保持相同行为', () => {
+  await check('已生成省 Token 代码与源码对各协议保持相同行为', async () => {
     assert.deepEqual(bundled.PROMPT_FAMILIES, source.PROMPT_FAMILIES)
     for (const settings of [{}, { tokenSaver: { rtk: true, caveman: 'medium', ponytail: 'medium' } }]) {
       const config = source.saverConfig(settings)
       assert.deepEqual(bundled.saverConfig(settings), config)
       for (const wire of ['openai', 'anthropic', 'responses']) {
         const payload = { model: 'fixture', messages: [{ role: 'user', content: '测试' }, { role: 'tool', tool_call_id: 'fixture', content: 'same output\n'.repeat(200) }], input: [{ role: 'user', content: '测试' }] }
-        assert.deepEqual(bundled.applyTokenSavers(structuredClone(payload), wire, config), source.applyTokenSavers(structuredClone(payload), wire, config))
+        assert.deepEqual(await bundled.applyTokenSavers(structuredClone(payload), wire, config), await source.applyTokenSavers(structuredClone(payload), wire, config))
       }
     }
     const total = source.emptySavings()

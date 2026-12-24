@@ -246,6 +246,7 @@
     "packages/local-hub/runtime/bun.mjs",
     "packages/local-hub/shared/agent-host.mjs",
     "packages/local-hub/shared/archive.mjs",
+    "packages/local-hub/shared/zip-archive.mjs",
     "packages/local-hub/shared/catalog-network.mjs",
     "packages/local-hub/shared/eac-ports.mjs",
     "packages/local-hub/shared/host-ports.mjs",
