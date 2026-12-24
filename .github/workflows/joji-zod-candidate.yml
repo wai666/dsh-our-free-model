@@ -1,0 +1,40 @@
+name: JOJI Zod security candidate
+on:
+  push:
+    branches: [ci/joji-ofm-offline-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Generate targeted lock candidate
+        run: |
+          cp package-lock.json /tmp/original-lock.json
+          npm update zod --package-lock-only --ignore-scripts --no-audit
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const before=JSON.parse(fs.readFileSync('/tmp/original-lock.json'))
+          const after=JSON.parse(fs.readFileSync('package-lock.json'))
+          const keys=new Set([...Object.keys(before.packages),...Object.keys(after.packages)])
+          for(const key of keys) if(key !== 'node_modules/zod') assert.deepEqual(after.packages[key],before.packages[key],key)
+          console.log('JOJI_ZOD_CANDIDATE',JSON.stringify(after.packages['node_modules/zod']))
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zod-lock-candidate
+          path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Offline service regression
+        run: |
+          sudo unshare --net -- bash -c 'ip link set lo up; exec runuser -u "$1" -- env PATH="$2" HOME="$3" bash -c "npm run test:standalone && npm run test:management"' _ "$(id -un)" "$PATH" "$HOME"
