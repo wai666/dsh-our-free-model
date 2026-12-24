@@ -97,3 +97,24 @@ jobs:
       - run: npm run typecheck:standalone
       - run: node scripts/build-standalone-ui.mjs --check
       - run: node scripts/build-legacy-payload.mjs --check
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - name: Report full and production dependency advisories
+        run: |
+          set -euo pipefail
+          for scope in full production; do
+            args=()
+            if [[ "$scope" == production ]]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit "${args[@]}" --json > "$RUNNER_TEMP/audit-$scope.json" || rc=$?
+            echo "Audit scope=$scope exit=$rc"
+            node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(a.error || !a.metadata || !a.vulnerabilities) process.exit(2); console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2))' "$RUNNER_TEMP/audit-$scope.json"
+          done
+          npm audit --audit-level=high
