@@ -21,6 +21,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      - name: Fetch and verify pinned historical upgrade fixtures
+        run: |
+          set -euo pipefail
+          for revision in f14d261557ae98e5d28eaa33f4471302cc7f35ad 313eaa45c3abc769cd4169326b9b4e7161d141a9; do
+            if ! git cat-file -e "$revision:src/updater.js" 2>/dev/null || ! git cat-file -e "$revision:feed/manifest.json" 2>/dev/null; then
+              git fetch --no-tags origin "$revision"
+            fi
+            git cat-file -e "$revision:src/updater.js"
+            git cat-file -e "$revision:feed/manifest.json"
+          done
+          test "$(git rev-parse f14d261557ae98e5d28eaa33f4471302cc7f35ad:src/updater.js)" = 978e2f0237bc743508277c9490bfb11e1acf72ed
+          test "$(git rev-parse 313eaa45c3abc769cd4169326b9b4e7161d141a9:src/updater.js)" = 3bd9bf308831924284c0becdb2d019df36e0165b
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -35,6 +47,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      - name: Fetch and verify pinned historical upgrade fixtures
+        run: |
+          set -euo pipefail
+          for revision in f14d261557ae98e5d28eaa33f4471302cc7f35ad 313eaa45c3abc769cd4169326b9b4e7161d141a9; do
+            if ! git cat-file -e "$revision:src/updater.js" 2>/dev/null || ! git cat-file -e "$revision:feed/manifest.json" 2>/dev/null; then
+              git fetch --no-tags origin "$revision"
+            fi
+            git cat-file -e "$revision:src/updater.js"
+            git cat-file -e "$revision:feed/manifest.json"
+          done
+          test "$(git rev-parse f14d261557ae98e5d28eaa33f4471302cc7f35ad:src/updater.js)" = 978e2f0237bc743508277c9490bfb11e1acf72ed
+          test "$(git rev-parse 313eaa45c3abc769cd4169326b9b4e7161d141a9:src/updater.js)" = 3bd9bf308831924284c0becdb2d019df36e0165b
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
