@@ -244,6 +244,28 @@ try {
     assert.equal(turns.length, 1, 'only the anonymous model should be probed')
     assert.equal(service.runtime.catalog.find(row => row.channel === 'kilo')?.id, kiloModel)
   })
+  await check('gateway discovery exposes stable model IDs without inference or accepting invalid credentials', async () => {
+    const before = turns.length
+    const headers = { authorization: `Bearer ${key}` }
+    const first = await fetch(`${service.url}/v1/models`, { headers, signal: AbortSignal.timeout(5000) })
+    const second = await fetch(`${service.url}/v1/models`, { headers, signal: AbortSignal.timeout(5000) })
+    assert.equal(first.status, 200)
+    assert.equal(second.status, 200)
+    const ids = body => {
+      assert.ok(Array.isArray(body.data))
+      const values = body.data.map(row => row.id)
+      assert.ok(values.every(id => typeof id === 'string' && id.length > 0))
+      assert.equal(new Set(values).size, values.length)
+      return values.sort()
+    }
+    const actual = ids(await first.json())
+    assert.ok(actual.includes(model))
+    assert.ok(actual.includes(kiloModel))
+    assert.deepEqual(ids(await second.json()), actual)
+    const denied = await fetch(`${service.url}/v1/models`, { headers: { authorization: 'Bearer invalid-fixture-key' }, signal: AbortSignal.timeout(5000) })
+    assert.equal(denied.status, 401)
+    assert.equal(turns.length, before)
+  })
   await check('non-streaming Chat Completions uses the shared core', async () => {
     const response = await jsonRequest(`${service.url}/v1/chat/completions`, {
       model, messages: [{ role: 'user', content: 'hello' }],
