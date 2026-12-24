@@ -1,0 +1,32 @@
+name: JOJI OFM offline verification
+on:
+  push:
+    branches: [ci/joji-ofm-offline-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [engine-payload, legacy-upgrade, manifest, release-package, local-hub-platform, local-hub-runtime-bun]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --version && npm --version
+      - run: npm ci --ignore-scripts
+      - run: node scripts/test-all.mjs --only ${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-${{ matrix.suite }}
+          path: .verify/test-all/
+          if-no-files-found: ignore
