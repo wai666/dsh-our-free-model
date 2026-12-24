@@ -367,9 +367,18 @@ function zipFile(name, bytes, mode = 0x81a4, extras = {}) {
   const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22)
   local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(flags, 6); local.writeUInt16LE(method, 8); local.writeUInt32LE(crc32(bytes), 14); local.writeUInt32LE(payload.length, 18); local.writeUInt32LE(bytes.length, 22); local.writeUInt16LE(names.length, 26); local.writeUInt16LE(localExtra.length, 28)
   central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(flags, 8); central.writeUInt16LE(method, 10); central.writeUInt32LE(crc32(bytes), 16); central.writeUInt32LE(payload.length, 20); central.writeUInt32LE(bytes.length, 24); central.writeUInt16LE(names.length, 28); central.writeUInt16LE(centralExtra.length, 30); central.writeUInt32LE((mode << 16) >>> 0, 38)
-  const centralOffset = 30 + names.length + localExtra.length + payload.length
+  const descriptor = Buffer.alloc(extras.descriptor === 'signed' ? 16 : extras.descriptor ? 12 : 0)
+  if (descriptor.length) {
+    const offset = descriptor.length === 16 ? 4 : 0
+    if (offset) descriptor.writeUInt32LE(0x08074b50)
+    descriptor.writeUInt32LE((crc32(bytes) ^ (extras.badDescriptor ? 1 : 0)) >>> 0, offset)
+    descriptor.writeUInt32LE(payload.length, offset + 4)
+    descriptor.writeUInt32LE(bytes.length, offset + 8)
+    local.fill(0, 14, 26)
+  }
+  const centralOffset = 30 + names.length + localExtra.length + payload.length + descriptor.length
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + names.length + centralExtra.length, 12); end.writeUInt32LE(centralOffset, 16)
-  return Buffer.concat([local, names, localExtra, payload, central, names, centralExtra, end])
+  return Buffer.concat([local, names, localExtra, payload, descriptor, central, names, centralExtra, end])
 }
 function corruptZipLocalHeader(name, bytes) {
   const archive = zipFile(name, bytes)
@@ -386,7 +395,7 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-hub-archive-'))
   const archive = createArchive({ dataDir: root })
   try {
-    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny')), zipFile('deflated/test.txt', Buffer.from('tiny'), 0x81a4, { method: 8, flags: 2 })]
+    const good = [tarFile('bin/test.txt', Buffer.from('tiny')), zipFile('voices/!v/test.txt', Buffer.from('tiny')), zipFile('deflated/test.txt', Buffer.from('tiny'), 0x81a4, { method: 8, flags: 2 }), zipFile('signed.txt', Buffer.from('tiny'), 0x81a4, { method: 8, flags: 8, descriptor: 'signed' }), zipFile('plain.txt', Buffer.from('tiny'), 0x81a4, { method: 8, flags: 8, descriptor: 'plain' })]
     for (const [index, bytes] of good.entries()) {
       const source = path.join(root, `good-${index}`), target = path.join(root, `target-${index}`)
       await fs.writeFile(source, bytes)
@@ -402,7 +411,8 @@ test('archive extracts bounded ZIP/TAR, permits espeak punctuation and rejects u
       { bytes: zipFile('../escape', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('/absolute', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('encrypted', Buffer.from('bad'), 0x81a4, { flags: 1 }), code: 'LH_NOT_SUPPORTED' },
-      { bytes: zipFile('descriptor', Buffer.from('bad'), 0x81a4, { flags: 8 }), code: 'LH_NOT_SUPPORTED' },
+      { bytes: zipFile('descriptor-missing', Buffer.from('bad'), 0x81a4, { flags: 8 }), code: 'LH_STORAGE_UNSAFE' },
+      { bytes: zipFile('descriptor-bad-crc', Buffer.from('bad'), 0x81a4, { method: 8, flags: 8, descriptor: 'signed', badDescriptor: true }), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('unsupported-method', Buffer.from('bad'), 0x81a4, { method: 99 }), code: 'LH_NOT_SUPPORTED' },
       { bytes: zipFile(Array.from({ length: 33 }, () => 'a').join('/') + '/deep.txt', Buffer.from('bad')), code: 'LH_STORAGE_UNSAFE' },
       { bytes: zipFile('zip64-extra', Buffer.from('bad'), 0x81a4, { local: Buffer.from([1, 0, 0, 0]), central: Buffer.from([1, 0, 0, 0]) }), code: 'LH_STORAGE_UNSAFE' },
