@@ -28,7 +28,11 @@ jobs:
           assert.equal(dist.tarball,'https://registry.npmjs.org/zod/-/zod-4.6.6.tgz')
           assert.match(dist.integrity,/^sha512-[A-Za-z0-9+/=]+$/)
           const entry=lock.packages['node_modules/zod']
-          assert.equal(entry.version,'4.6.5')
+          assert.ok(['4.6.5','4.6.6'].includes(entry.version))
+          if(entry.version==='4.6.6') {
+            assert.equal(entry.resolved,dist.tarball)
+            assert.equal(entry.integrity,dist.integrity)
+          }
           Object.assign(entry,{version:'4.6.6',resolved:dist.tarball,integrity:dist.integrity})
           fs.writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n')
           JS
