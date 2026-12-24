@@ -110,7 +110,7 @@ async function parse(handle, info, fileSize, limits) {
     const attrs = bytes.readUInt32LE(cursor + 38), localOffset = bytes.readUInt32LE(cursor + 42)
     const end = cursor + 46 + nameLength + extraLength + commentLength
     if (end > bytes.length || !nameLength || disk || size === 0xffffffff || compressed === 0xffffffff || localOffset === 0xffffffff) fail('LH_NOT_SUPPORTED', 400)
-    const allowedFlags = 0x0800 | (method === 8 ? 0x0006 : 0)
+    const allowedFlags = 0x0808 | (method === 8 ? 0x0006 : 0)
     if ((method !== 0 && method !== 8) || (flags & ~allowedFlags) !== 0) {
       // Report only numeric ZIP metadata; retain fail-closed behavior.
       if (process.env.GITHUB_ACTIONS === 'true') console.error('ZIP unsupported metadata', { method, flags, allowedFlags })
@@ -135,7 +135,11 @@ async function parse(handle, info, fileSize, limits) {
     if (local.readUInt32LE(0) !== LOCAL || local.readUInt16LE(6) !== flags || local.readUInt16LE(8) !== method) fail('LH_STORAGE_UNSAFE')
     const localCrc = local.readUInt32LE(14), localCompressed = local.readUInt32LE(18), localSize = local.readUInt32LE(22)
     const localNameLength = local.readUInt16LE(26), localExtraLength = local.readUInt16LE(28)
-    if (localNameLength !== nameLength || localCrc !== crc || localCompressed !== compressed || localSize !== size) fail('LH_STORAGE_UNSAFE')
+    const descriptor = Boolean(flags & 8)
+    if (localNameLength !== nameLength) fail('LH_STORAGE_UNSAFE')
+    if (descriptor) {
+      if ((localCrc !== 0 && localCrc !== crc) || (localCompressed !== 0 && localCompressed !== compressed) || (localSize !== 0 && localSize !== size)) fail('LH_STORAGE_UNSAFE')
+    } else if (localCrc !== crc || localCompressed !== compressed || localSize !== size) fail('LH_STORAGE_UNSAFE')
     const localName = await readAt(handle, localNameLength, localOffset + 30)
     if (!localName.equals(nameBytes)) fail('LH_STORAGE_UNSAFE')
     const localExtra = await readAt(handle, localExtraLength, localOffset + 30 + localNameLength)
@@ -143,7 +147,20 @@ async function parse(handle, info, fileSize, limits) {
     const dataStart = localOffset + 30 + localNameLength + localExtraLength
     const dataEnd = dataStart + compressed
     if (dataEnd > info.offset || dataEnd > fileSize) fail('LH_STORAGE_UNSAFE')
-    ranges.push([localOffset, dataEnd])
+    let recordEnd = dataEnd
+    if (descriptor) {
+      // ZIP32 descriptor: CRC and both sizes, optionally preceded by signature.
+      // Reject ambiguous layouts rather than guessing; ZIP64 remains unsupported.
+      const available = Math.min(16, info.offset - dataEnd)
+      if (available < 12) fail('LH_STORAGE_UNSAFE')
+      const d = await readAt(handle, available, dataEnd)
+      const matches = offset => d.length >= offset + 12 && d.readUInt32LE(offset) === crc && d.readUInt32LE(offset + 4) === compressed && d.readUInt32LE(offset + 8) === size
+      const plain = matches(0)
+      const signed = d.readUInt32LE(0) === 0x08074b50 && matches(4)
+      if (plain === signed) fail('LH_STORAGE_UNSAFE')
+      recordEnd += signed ? 16 : 12
+    }
+    ranges.push([localOffset, recordEnd])
     entries.push({ name, directory, method, crc, compressed, size, dataStart })
     cursor = end
   }
