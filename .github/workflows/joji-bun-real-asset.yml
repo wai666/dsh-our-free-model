@@ -1,0 +1,51 @@
+name: JOJI official Bun ZIP verification
+on:
+  push:
+    branches: [ci/joji-ofm-offline-verification]
+permissions:
+  contents: read
+jobs:
+  bun-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard, baseline]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Verify official pinned ZIP through OFM archive
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs/promises'
+          import os from 'node:os'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          import { execFileSync } from 'node:child_process'
+          import { BUN_RELEASE_ASSETS, BUN_VERSION, MAX_ARCHIVE_BYTES } from './packages/local-hub/runtime/bun.mjs'
+          import { createArchive } from './packages/local-hub/shared/archive.mjs'
+          const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofm-bun-ci-'))
+          try {
+            const asset = BUN_RELEASE_ASSETS.linux.x64[process.env.VARIANT]
+            const zip = path.join(root, asset.name)
+            execFileSync('curl', ['--fail','--location','--proto','=https','--proto-redir','=https','--max-time','120','--max-filesize',String(MAX_ARCHIVE_BYTES),'-o',zip,'https://github.com/oven-sh/bun/releases/download/bun-v'+BUN_VERSION+'/'+asset.name], {stdio:'inherit'})
+            const bytes = await fs.readFile(zip)
+            assert(bytes.length <= MAX_ARCHIVE_BYTES)
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), asset.sha256)
+            const result = await createArchive({dataDir:root}).extract(zip,path.join(root,'extracted'))
+            const exe = result.files.find(f => path.basename(f.name) === 'bun')
+            assert(exe)
+            await fs.chmod(exe.path,0o700)
+            assert.equal(execFileSync(exe.path,['--version'],{encoding:'utf8',timeout:10000}).trim(),BUN_VERSION)
+            console.log('PASS official ZIP, pinned SHA256, shared archive, Bun version', asset.name, BUN_VERSION)
+          } finally { await fs.rm(root,{recursive:true,force:true}) }
+          JS
