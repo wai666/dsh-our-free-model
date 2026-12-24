@@ -13,6 +13,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify authentic historical objects
+        run: |
+          set -eu
+          for rev in f14d261557ae98e5d28eaa33f4471302cc7f35ad 313eaa45c3abc769cd4169326b9b4e7161d141a9; do
+            if ! git cat-file -e "$rev:src/updater.js" || ! git cat-file -e "$rev:feed/manifest.json"; then
+              git fetch --no-tags https://github.com/Ebony-Vinyl/dsh-our-free-model.git "$rev"
+            fi
+            git cat-file -e "$rev:src/updater.js"
+            git cat-file -e "$rev:feed/manifest.json"
+            git rev-parse "$rev:src/updater.js"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
