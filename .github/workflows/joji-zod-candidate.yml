@@ -19,7 +19,19 @@ jobs:
       - name: Generate targeted lock candidate
         run: |
           cp package-lock.json /tmp/original-lock.json
-          npm update zod --package-lock-only --ignore-scripts --no-audit
+          npm view zod@4.6.6 dist --json --registry=https://registry.npmjs.org > /tmp/zod-dist.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const lock=JSON.parse(fs.readFileSync('package-lock.json'))
+          const dist=JSON.parse(fs.readFileSync('/tmp/zod-dist.json'))
+          assert.equal(dist.tarball,'https://registry.npmjs.org/zod/-/zod-4.6.6.tgz')
+          assert.match(dist.integrity,/^sha512-[A-Za-z0-9+/=]+$/)
+          const entry=lock.packages['node_modules/zod']
+          assert.equal(entry.version,'4.6.5')
+          Object.assign(entry,{version:'4.6.6',resolved:dist.tarball,integrity:dist.integrity})
+          fs.writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n')
+          JS
           node --input-type=module <<'JS'
           import fs from 'node:fs'
           import assert from 'node:assert/strict'
